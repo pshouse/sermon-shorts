@@ -450,10 +450,10 @@ token once per browser). It has five screens:
 New people join from their invite link and pick a login; they're signed in
 on that browser and shown their API token once.
 
-To try it on your own machine without Caddy:
-`python -m sermon_shorts serve --files`, then open
+To try it on your own machine: `python -m sermon_shorts serve`, then open
 http://127.0.0.1:8000/app/ (add `SERMON_SHORTS_INSECURE_COOKIE=1` to sign in
-over plain http).
+over plain http). The clips play from `/api/v1/files/...`, which, like the
+rest of the API, needs you signed in.
 
 ### The schedule
 
@@ -497,8 +497,8 @@ restart, only a `git pull`.
 ### The review app's API
 
 `python -m sermon_shorts serve` runs the API the review web app talks to
-(localhost:8000; on the sprite, Caddy routes `/api/*` on the sprite URL to
-it, next to the clip files). Everything the commands above do is there,
+(localhost:8000; on the sprite it runs on port 8080, behind the sprite URL,
+and also serves the clip files to signed-in people). Everything the commands above do is there,
 under the same roles, and every change lands in the same audit log. The
 endpoint reference is at `/api/docs` on a running server. Sign in by sending
 your API token (`users token` makes a new one) as

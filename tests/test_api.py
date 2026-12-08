@@ -147,9 +147,43 @@ class ApiTest(unittest.TestCase):
         s = self.client.get(f"/api/v1/services/{self.sid}", headers=self.as_(self.reviewer_token)).json()
         self.assertEqual([c["review_state"] for c in s["clips"]], ["pending", "pending"])
         self.assertEqual(s["clips"][0]["video_url"],
-                         "/Live_2026-10-18_7am_sermon_clips/01_clip.mp4")
+                         "/api/v1/files/Live_2026-10-18_7am_sermon_clips/01_clip.mp4")
         self.assertTrue(s["clips"][0]["instagram_needs_manual"])
         self.assertEqual([i["kind"] for i in s["needs_you"]], ["review", "review"])
+
+    def test_clip_files_need_a_token(self):
+        url = self.clip("01_clip.mp4")["video_url"]
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.get(url, headers=self.as_("ssk_wrong")).status_code, 401)
+        r = self.client.get(url, headers=self.as_(self.reviewer_token))
+        self.assertEqual((r.status_code, r.content), (200, b"video 1"))
+        # The Studio's <video> and <img> tags are signed in by the session cookie.
+        self.client.post("/api/v1/session", json={"token": self.reviewer_token})
+        self.assertEqual(self.client.get(self.clip("01_clip.mp4")["cover_url"]).content, b"cover 1")
+
+    def test_clip_files_answer_byte_ranges(self):
+        # iOS won't play an MP4 from a server that ignores Range.
+        url = self.clip("01_clip.mp4")["video_url"]
+        r = self.client.get(url, headers={**self.as_(self.reviewer_token), "Range": "bytes=2-4"})
+        self.assertEqual((r.status_code, r.content), (206, b"deo"))
+
+    def test_clip_files_stay_inside_the_data_root(self):
+        (self.dir.parent / "outside.txt").write_text("secret")
+        self.addCleanup((self.dir.parent / "outside.txt").unlink)
+        auth = self.as_(self.owner_token)
+        for path in ("../outside.txt", "%2e%2e/outside.txt", "nope.mp4",
+                     "Live_2026-10-18_7am_sermon_clips"):
+            r = self.client.get(f"/api/v1/files/{path}", headers=auth)
+            self.assertEqual(r.status_code, 404, path)
+
+    def test_nothing_is_served_without_a_token_but_the_app_shell(self):
+        # With the sprite URL public, the token is the only gate: no route may
+        # list or serve the data root to a stranger.
+        r = self.client.get("/", follow_redirects=False)
+        self.assertEqual((r.status_code, r.headers["location"]), (307, "/app/"))
+        for path in ("/Live_2026-10-18_7am_sermon_clips/01_clip.mp4",
+                     "/Live_2026-10-18_7am_sermon_clips/", "/api/v1/files/"):
+            self.assertIn(self.client.get(path).status_code, (401, 404), path)
 
     def test_decisions_need_the_version_that_was_watched(self):
         fp = self.clip("01_clip.mp4")["fingerprint"]

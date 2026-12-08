@@ -72,6 +72,10 @@ that before any server exists.
 - **Caddy stays in front.** It already serves `~/Downloads` with byte-range
   support (iOS needs it). It gains one `reverse_proxy /api/* localhost:8000`
   line, so the UI and API share one origin and the sprite's single HTTP port.
+  *Changed in 0.7.0:* Caddy is gone. The API serves the clip files itself at
+  `/api/v1/files/...` (signed in only, byte ranges included) and runs on the
+  sprite's port 8080, so every request passes the token check and the
+  sprite URL can be public.
 
 ## Data model
 
@@ -386,7 +390,10 @@ durations come straight from these.
 
 ## Running it on the sprite
 
-- `scripts/sprite_setup.sh` creates a second sprite service, `api`
+- *Since 0.7.0* `scripts/sprite_setup.sh` runs one service, `api`
+  (`serve --host 0.0.0.0 --port 8080`, the sprite URL's port), and deletes
+  the old `clips` (Caddy) and `api` services where it finds them. Before:
+  `scripts/sprite_setup.sh` created a second sprite service, `api`
   (`python -m sermon_shorts serve`, localhost:8000), and runs the `clips`
   service as Caddy with `scripts/Caddyfile`: `/api/*` goes to the API,
   everything else to the file server at the same URLs as before (clip

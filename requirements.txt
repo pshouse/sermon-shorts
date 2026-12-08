@@ -12,3 +12,4 @@ google-auth-oauthlib>=1.2        # publish: one-time YouTube login
 typesafe-sdk>=0.7  # --labeler jev: sermon finding with TypeSafe's Jev
 fastapi>=0.115,<1  # serve: the review app's API
 uvicorn>=0.32     # serve
+starlette>=0.39   # serve: byte-range responses for clip files (iOS playback)
