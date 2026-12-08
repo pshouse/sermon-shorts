@@ -431,8 +431,8 @@ names the run in progress.
 ### The Studio (review web app)
 
 Everything above also works from a browser: **Sermon Shorts Studio**, at
-`<sprite URL>/app/` (the sprite URL's org sign-in first, then your API
-token once per browser). It has five screens:
+`<sprite URL>/app/` (sign in with your API token once per browser). It has
+five screens:
 
 - **This week:** the newest service, what needs someone, the latest run's
   steps, and the clips with their status. Owners can start a run here.
@@ -446,6 +446,16 @@ token once per browser). It has five screens:
   verify check.
 - **People:** who has which role; owners invite (a one-time link), change
   roles and remove people.
+
+| | |
+|---|---|
+| ![This week: the newest service, what needs someone, and the clips with their status](docs/studio/this-week.png) | ![Review: a clip playing as it will post, with its description and the approve and reject buttons](docs/studio/review.png) |
+| *This week* | *Review* |
+| ![Publish: approved clips ready to post, with each platform's status](docs/studio/publish.png) | ![History and audit: every decision and post, with who made it and when](docs/studio/history.png) |
+| *Publish* | *History & audit* |
+
+*Screenshots use a real service's clips; the reviewers and their notes are
+made up.*
 
 New people join from their invite link and pick a login; they're signed in
 on that browser and shown their API token once.
