@@ -4,9 +4,10 @@ A thin layer over sermon_shorts/core, which holds every rule (roles, the
 approval gate, the audit log), so the API and the CLI can't disagree. See
 docs/api-design.md for the endpoint list and the reasoning.
 
-Deployment: uvicorn listens on localhost only; on the sprite, Caddy proxies
-/api/* to it next to the clip files it already serves, behind the sprite
-URL's org auth. Identity inside the app comes from each person's API token,
+Deployment: on the sprite, uvicorn listens on port 8080, the port the sprite
+URL routes to, and also serves the clip files (signed in only). Every route
+but health, sign-in and invite-accept needs a token, so the sprite URL can be
+public. Identity inside the app comes from each person's API token,
 sent as `Authorization: Bearer ssk_...` or held in an HttpOnly cookie set by
 POST /api/v1/session. Cookie-authenticated writes must also send the header
 `X-Requested-With: sermon-shorts`: browsers won't add a custom header to a
@@ -35,7 +36,8 @@ from typing import Literal
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request, Response
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (FileResponse, JSONResponse, PlainTextResponse, RedirectResponse,
+                               StreamingResponse)
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -48,7 +50,8 @@ from .core.users import AccountError, User
 COOKIE = "ss_token"
 CSRF_HEADER = "x-requested-with"
 COOKIE_DAYS = 30
-FILES_URL_ENV = "SERMON_SHORTS_FILES_URL"   # where Caddy serves the data root (default "/")
+FILES_URL_ENV = "SERMON_SHORTS_FILES_URL"   # where clip files are served (default /api/v1/files)
+FILES_PATH = "/api/v1/files"
 LOG_DIR_ENV = "SERMON_SHORTS_LOG_DIR"       # run logs the API may show (default ~/logs)
 INSECURE_COOKIE_ENV = "SERMON_SHORTS_INSECURE_COOKIE"  # "1" for plain-http local testing
 RUN_CMD_ENV = "SERMON_SHORTS_RUN_CMD"       # override how a weekly run is started
@@ -155,14 +158,14 @@ def _clip_number(folder: Path, file: str) -> int:
 
 
 def _media_url(path: Path) -> str | None:
-    """The URL Caddy serves a file at, if it's under the data root."""
+    """The URL the API serves a file at (signed in only), if it's under the data root."""
     try:
         rel = path.resolve().relative_to(records.data_root().resolve())
     except ValueError:
         return None
     if not path.exists():
         return None
-    prefix = os.environ.get(FILES_URL_ENV, "/").rstrip("/")
+    prefix = os.environ.get(FILES_URL_ENV, FILES_PATH).rstrip("/")
     return f"{prefix}/{quote(rel.as_posix())}"
 
 
@@ -915,12 +918,28 @@ def create_app() -> FastAPI:
         return {"ok": v.ok, "events": v.events, "tail": v.tail, "first_bad": v.first_bad,
                 "problem": v.problem or None}
 
+    # -- clip files --
+
+    @app.get(f"{FILES_PATH}/{{path:path}}", include_in_schema=False)
+    def clip_file(path: str, user: User = Depends(need("view"))):
+        """A file under the data root (clips, covers), for signed-in people only.
+        FileResponse answers byte-range requests, which iOS needs to play MP4s."""
+        root = records.data_root().resolve()
+        target = (root / path).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            raise ApiError(404, "no_file", "No such file.")
+        return FileResponse(target)
+
     # -- the review app --
 
     from fastapi.staticfiles import StaticFiles
 
     @app.get("/app", include_in_schema=False)
     def app_root():
+        return RedirectResponse("/app/")
+
+    @app.get("/", include_in_schema=False)
+    def site_root():
         return RedirectResponse("/app/")
 
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="app")
@@ -933,20 +952,14 @@ def serve(argv: list[str]) -> int:
     import uvicorn
 
     p = argparse.ArgumentParser(prog="sermon-shorts serve",
-                                description="Run the review app's API (behind Caddy).")
+                                description="Run the review app and its API.")
     p.add_argument("--host", default="127.0.0.1",
-                   help="default 127.0.0.1: only Caddy on the same machine reaches it")
+                   help="default 127.0.0.1; the sprite runs it on 0.0.0.0 port 8080, "
+                        "the port its URL routes to")
     p.add_argument("--port", type=int, default=8000)
-    p.add_argument("--files", action="store_true",
-                   help="also serve the clip files (the data root) at /, for trying the app "
-                        "without Caddy; on the sprite Caddy serves them")
     args = p.parse_args(argv)
     app = create_app()
-    if args.files:
-        from fastapi.staticfiles import StaticFiles
-        app.mount("/", StaticFiles(directory=records.data_root()), name="files")
-        print(f"Serving {records.data_root()} at / and the app at "
-              f"http://{args.host}:{args.port}/app/")
-    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
-                forwarded_allow_ips="127.0.0.1")
+    print(f"Serving the app at http://{args.host}:{args.port}/app/ "
+          f"(clip files at {FILES_PATH}/, signed in only)")
+    uvicorn.run(app, host=args.host, port=args.port)
     return 0

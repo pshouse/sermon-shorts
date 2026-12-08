@@ -19,7 +19,7 @@ echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select t
     | sudo debconf-set-selections
 sudo apt-get -qq update
 sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y \
-    libxcb1 libgl1 libglib2.0-0 fontconfig ttf-mscorefonts-installer caddy >/dev/null
+    libxcb1 libgl1 libglib2.0-0 fontconfig ttf-mscorefonts-installer >/dev/null
 # grep without -q: -q exits at the first match, fc-list then dies of SIGPIPE
 # mid-list, and pipefail reports the font as missing even though it was found.
 fc-list | grep -i "arial black" >/dev/null || { echo "Arial Black did not install"; exit 1; }
@@ -38,23 +38,17 @@ done
 mkdir -p "$HOME/Downloads" "$HOME/logs"
 chmod +x scripts/*.sh
 
-# The review app's API (python -m sermon_shorts serve), on localhost only:
-# Caddy below is the only thing that reaches it.
-sprite-env services list | grep '"name":"api"' >/dev/null || sprite-env services create api \
-    --cmd /bin/bash --args "-lc,cd $DIR && exec .venv/bin/python -m sermon_shorts serve" \
-    --no-stream
-
-# The sprite URL (org auth) -> Caddy on :8080: /api/* to the API, everything
-# else the rendered clips, read-only. Caddy rather than python -m http.server:
-# iOS won't play an MP4 without byte-range support. The config is
-# scripts/Caddyfile, so a git pull plus a service restart picks up changes.
-if ! sprite-env services list | grep '"name":"clips"' >/dev/null; then
-    sprite-env services create clips \
-        --cmd /usr/bin/caddy --args "run,--config,$DIR/scripts/Caddyfile,--adapter,caddyfile" \
-        --http-port 8080 --no-stream
-elif ! sprite-env services list | grep 'Caddyfile' >/dev/null; then
-    # Sprites made before the API ran a bare file server with no /api route.
-    echo "NOTE: the 'clips' service is the old plain file server, so /api/* isn't routed."
-    echo "      Remove it (see: sprite-env services --help) and re-run this script."
+# The review app and its API (python -m sermon_shorts serve) on port 8080, the
+# port the sprite URL routes to. Every request but sign-in needs a token,
+# clip files included (served by the API with byte-range support for iOS).
+API_ARGS="-lc,cd $DIR && exec .venv/bin/python -m sermon_shorts serve --host 0.0.0.0 --port 8080"
+if sprite-env services list | grep '"name":"clips"' >/dev/null; then
+    # Sprites set up before 0.7 ran Caddy as 'clips' in front of a localhost
+    # API, serving ~/Downloads with no sign-in. Replace both.
+    sprite-env services delete clips
+    sprite-env services delete api
 fi
+sprite-env services list | grep '"name":"api"' >/dev/null || sprite-env services create api \
+    --cmd /bin/bash --args "$API_ARGS" --http-port 8080 --no-stream
+
 echo "sprite ready"

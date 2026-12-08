@@ -8,6 +8,23 @@ MINOR for new features, PATCH for fixes. The version lives in
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+### Changed
+- The review app no longer needs Caddy. The API serves the clip files
+  itself at `/api/v1/files/...`, to signed-in people only, with byte-range
+  support for iOS; clips' `video_url` and `cover_url` point there. Before,
+  Caddy served all of `~/Downloads`, browsable, guarded only by the sprite
+  URL's Fly org auth. With every route behind a token, the sprite URL can be
+  made public so reviewers sign in with a token instead of a Fly account.
+- On the sprite, `serve` runs on 0.0.0.0 port 8080 as the `api` service.
+  `scripts/sprite_setup.sh` replaces the old `clips` (Caddy) and `api`
+  services; `scripts/Caddyfile` is gone. The bare sprite URL redirects to
+  the app.
+
+### Removed
+- `serve --files`, which served the data root with no sign-in.
+
 ## [0.6.3] - 2026-11-18
 
 ### Fixed
@@ -192,7 +209,8 @@ versions were tracked.
   captioned clips out, with the moments chosen by Claude; `--sermon-only`
   trimming, a church profile, and `--speaker`.
 
-[Unreleased]: https://github.com/pshouse/sermon-shorts/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/pshouse/sermon-shorts/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/pshouse/sermon-shorts/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/pshouse/sermon-shorts/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/pshouse/sermon-shorts/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/pshouse/sermon-shorts/compare/v0.6.0...v0.6.1
